@@ -1,0 +1,19 @@
+{
+  "files.exclude": {
+    "**/*.o": true,
+    "**/*.d": true,
+    "**/*.asm": true,
+    "**/*.sym": true,
+    "**/*.img": true,
+    "**/_*": true,
+    "kernel": true,
+    "kernelmemfs": true,
+    "bootblock": true,
+    "bootblockother": true,
+    "entryother": true,
+    "initcode": true,
+    "initcode.out": true,
+    "mkfs": true,
+    "vectors.S": true
+  }
+}
