@@ -6,6 +6,7 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
+#include "pstat.h"
 
 int
 sys_fork(void)
@@ -88,4 +89,26 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+// set the number of tickets for the calling process
+int
+sys_settickets(void)
+{
+  int n;
+  if(argint(0, &n) < 0)
+    return -1;
+  return settickets(n);
+}
+
+// get the pstat struct for all processes
+int
+sys_getpinfo(void)
+{
+  struct pstat *ps;
+  if(argptr(0, (char**)&ps, sizeof(*ps)) < 0)
+    return -1;
+  if(ps == 0)          // address 0 is valid user memory in xv6, so check NULL explicitly
+    return -1;
+  return getpinfo(ps);
 }

@@ -5,6 +5,7 @@
 #include "mmu.h"
 #include "x86.h"
 #include "proc.h"
+#include "pstat.h"
 #include "spinlock.h"
 
 struct {
@@ -88,6 +89,9 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
+
+  p->tickets = 10;   // Change A: new processes start with 10 tickets
+  p->ticks = 0;
 
   release(&ptable.lock);
 
@@ -214,6 +218,7 @@ fork(void)
 
   acquire(&ptable.lock);
 
+  np->tickets = curproc->tickets;   // child inherits parent's tickets
   np->state = RUNNABLE;
 
   release(&ptable.lock);
@@ -311,6 +316,18 @@ wait(void)
   }
 }
 
+// XOR shift random number generator
+static unsigned int rand_state = 2463534242;
+
+static unsigned int
+lottery_rand(void)
+{
+  rand_state ^= rand_state << 13;
+  rand_state ^= rand_state >> 17;
+  rand_state ^= rand_state << 5;
+  return rand_state;
+}
+
 //PAGEBREAK: 42
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
@@ -324,34 +341,45 @@ scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
+  int total, winner, counter;
   c->proc = 0;
-  
-  for(;;){
-    // Enable interrupts on this processor.
-    sti();
 
-    // Loop over process table looking for process to run.
+  for(;;){
+    sti();
     acquire(&ptable.lock);
+
+    // 1. Count tickets held by runnable processes
+    total = 0;
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+      if(p->state == RUNNABLE)
+        total += p->tickets;
+
+    if(total == 0){            // nothing to run
+      release(&ptable.lock);
+      continue;
+    }
+
+    // 2. Draw a winning ticket and find who holds it
+    winner = lottery_rand() % total;
+    counter = 0;
     for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
       if(p->state != RUNNABLE)
         continue;
-
-      // Switch to chosen process.  It is the process's job
-      // to release ptable.lock and then reacquire it
-      // before jumping back to us.
-      c->proc = p;
-      switchuvm(p);
-      p->state = RUNNING;
-
-      swtch(&(c->scheduler), p->context);
-      switchkvm();
-
-      // Process is done running for now.
-      // It should have changed its p->state before coming back.
-      c->proc = 0;
+      counter += p->tickets;
+      if(counter > winner)
+        break;
     }
-    release(&ptable.lock);
 
+    // 3. Run the winner for one time slice
+    c->proc = p;
+    switchuvm(p);
+    p->state = RUNNING;
+    p->ticks++;
+    swtch(&(c->scheduler), p->context);
+    switchkvm();
+    c->proc = 0;
+
+    release(&ptable.lock);
   }
 }
 
@@ -531,4 +559,34 @@ procdump(void)
     }
     cprintf("\n");
   }
+}
+
+// Set the number of tickets for the current process
+int
+settickets(int number)
+{
+  if(number < 1)
+    return -1;
+  acquire(&ptable.lock);
+  myproc()->tickets = number;
+  release(&ptable.lock);
+  return 0;
+}
+
+// Get process information for all processes
+int
+getpinfo(struct pstat *ps)
+{
+  struct proc *p;
+  int i = 0;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++, i++){
+    ps->inuse[i]   = (p->state != UNUSED);
+    ps->tickets[i] = p->tickets;
+    ps->pid[i]     = p->pid;
+    ps->ticks[i]   = p->ticks;
+  }
+  release(&ptable.lock);
+  return 0;
 }
