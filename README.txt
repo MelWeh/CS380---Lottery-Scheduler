@@ -50,6 +50,10 @@ At the xv6 "$" prompt, run:
         and 10 tickets and prints 200 samples of their ticks as CSV
         (one sample every 50 timer ticks, about 100 seconds in total).
 
+        200 samples gives the 3:2:1 ratio time to settle, so the scheduler's
+	    effect is clear; change "s <= 200" in lotterytest.c to a smaller number
+	    for a quicker run.
+
 To quit QEMU: press Ctrl+A, release, then press X.
 
 To make the graph: copy lotterytest's CSV lines (from the
@@ -122,7 +126,8 @@ No known bugs in normal use. Known limitations:
 Melissa W.: Wrote the kernel and user code: the settickets and getpinfo
 system calls, the lottery scheduler and random number generator, ticket
 inheritance on fork(), Change A, pstat.h, ps, the original lotterytest
-program, and plot.py.
+program, the getpinfo and fork-inheritance tests, and plot.py. Also set
+up the shared repo and fixed the build-script permission bug.
 
 Ryan F.: Tested the scheduler: wrote the settickets edge-case tests
 in lotterytest, ran the 5-run, 200-sample test and recorded the results and
